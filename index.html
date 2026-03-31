@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0a0a1e">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="StaffPad">
+<title>StaffPad</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+:root {
+  --bg: #faf9f6;
+  --paper: #ffffff;
+  --ink: #1a1a2e;
+  --staff: #333333;
+  --light: #cccccc;
+  --lighter: #e8e8e8;
+  --accent: #6c3de8;
+  --accent2: #ff3d6e;
+  --toolbar: #1a1a2e;
+}
+
+body {
+  background: var(--bg);
+  font-family: -apple-system, 'Helvetica Neue', sans-serif;
+  overflow: hidden;
+  height: 100vh;
+  width: 100vw;
+  touch-action: none;
+}
+
+/* ── TOOLBAR ── */
+.toolbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 54px;
+  background: var(--toolbar);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  z-index: 100;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.toolbar::-webkit-scrollbar { display: none; }
+
+.tb-logo {
+  font-size: 13px;
+  font-weight: 700;
+  color: white;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  margin-right: 4px;
+  opacity: 0.9;
+}
+
+.tb-sep {
+  width: 1px; height: 28px;
+  background: rgba(255,255,255,0.15);
+  flex-shrink: 0;
+  margin: 0 4px;
+}
+
+.tb-btn {
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s;
+  touch-action: manipulation;
+}
+.tb-btn:active { background: rgba(255,255,255,0.25); }
+.tb-btn.active { background: var(--accent); border-color: var(--accent); }
+.tb-btn.danger { background: rgba(255,61,110,0.2); border-color: rgba(255,61,110,0.4); }
+.tb-btn.danger:active { background: var(--accent2); }
+
+.tb-color {
+  flex-shrink: 0;
+  width: 26px; height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.3);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.15s;
+}
+.tb-color.active { border-color: white; transform: scale(1.2); }
+
+.size-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.size-label { color: rgba(255,255,255,0.6); font-size: 11px; white-space: nowrap; }
+input[type=range] {
+  width: 70px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ── SCROLL CONTAINER ── */
+.scroll-outer {
+  position: fixed;
+  top: 54px; left: 0; right: 0; bottom: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── SHEET ── */
+.sheet-wrap {
+  position: relative;
+  width: 100%;
+  background: var(--paper);
+  min-height: calc(100vh - 54px);
+}
+
+/* SVG lead sheet layout */
+.sheet-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Drawing canvas — sits exactly over the SVG */
+.draw-canvas {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* ── PAGE CONTROLS ── */
+.page-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px;
+  background: var(--paper);
+  border-top: 1px solid var(--lighter);
+}
+.page-btn {
+  background: var(--bg);
+  border: 1px solid var(--lighter);
+  border-radius: 8px;
+  padding: 8px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.page-btn:active { background: var(--lighter); }
+.page-info { font-size: 13px; color: #888; }
+
+/* ── MODAL ── */
+.modal-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.5);
+  backdrop-filter: blur(4px);
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.2s;
+}
+.modal-overlay.open { opacity: 1; pointer-events: all; }
+.modal-sheet {
+  background: white;
+  border-radius: 20px 20px 0 0;
+  padding: 24px 22px 40px;
+  width: 100%; max-width: 500px;
+  transform: translateY(20px);
+  transition: transform 0.25s cubic-bezier(0.34,1.2,0.64,1);
+}
+.modal-overlay.open .modal-sheet { transform: translateY(0); }
+.modal-handle { width: 36px; height: 4px; background: #e0e0e0; border-radius: 2px; margin: 0 auto 20px; }
+.modal-title { font-size: 17px; font-weight: 700; margin-bottom: 16px; color: var(--ink); }
+.modal-field { margin-bottom: 14px; }
+.modal-field label { display: block; font-size: 12px; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; }
+.modal-field input {
+  width: 100%; padding: 11px 14px;
+  border: 1px solid #e0e0e0; border-radius: 10px;
+  font-size: 15px; font-family: inherit;
+  outline: none; color: var(--ink);
+  transition: border-color 0.2s;
+}
+.modal-field input:focus { border-color: var(--accent); }
+.modal-row { display: flex; gap: 12px; }
+.modal-row .modal-field { flex: 1; }
+.modal-save {
+  width: 100%; padding: 14px;
+  background: var(--accent); border: none;
+  border-radius: 12px; color: white;
+  font-size: 15px; font-weight: 700;
+  cursor: pointer; margin-top: 4px;
+  touch-action: manipulation;
+}
+.modal-save:active { opacity: 0.85; }
+</style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div class="toolbar" id="toolbar">
+  <span class="tb-logo">STAFFPAD</span>
+  <div class="tb-sep"></div>
+
+  <!-- Tools -->
+  <button class="tb-btn active" id="btn-pen" onclick="setTool('pen')">✏️ Pen</button>
+  <button class="tb-btn" id="btn-eraser" onclick="setTool('eraser')">⬜ Erase</button>
+
+  <div class="tb-sep"></div>
+
+  <!-- Colors -->
+  <div class="tb-color active" style="background:#1a1a2e" data-color="#1a1a2e" onclick="setColor(this)" title="Black"></div>
+  <div class="tb-color" style="background:#2563eb" data-color="#2563eb" onclick="setColor(this)" title="Blue"></div>
+  <div class="tb-color" style="background:#dc2626" data-color="#dc2626" onclick="setColor(this)" title="Red"></div>
+  <div class="tb-color" style="background:#16a34a" data-color="#16a34a" onclick="setColor(this)" title="Green"></div>
+  <div class="tb-color" style="background:#9333ea" data-color="#9333ea" onclick="setColor(this)" title="Purple"></div>
+
+  <div class="tb-sep"></div>
+
+  <!-- Size -->
+  <div class="size-wrap">
+    <span class="size-label">Size</span>
+    <input type="range" id="penSize" min="1" max="12" value="2" oninput="penSize=parseInt(this.value)">
+  </div>
+
+  <div class="tb-sep"></div>
+
+  <!-- Actions -->
+  <button class="tb-btn" onclick="undoStroke()">↩ Undo</button>
+  <button class="tb-btn danger" onclick="clearPage()">🗑 Clear</button>
+  <button class="tb-btn" onclick="openInfo()">⚙️ Info</button>
+</div>
+
+<!-- SCROLL CONTAINER -->
+<div class="scroll-outer" id="scrollOuter">
+  <div class="sheet-wrap" id="sheetWrap">
+    <svg class="sheet-svg" id="sheetSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+    <canvas class="draw-canvas" id="drawCanvas"></canvas>
+  </div>
+  <div class="page-controls">
+    <button class="page-btn" onclick="prevPage()">← Prev</button>
+    <span class="page-info" id="pageInfo">Page 1 of 1</span>
+    <button class="page-btn" onclick="nextPage()">Next →</button>
+  </div>
+</div>
+
+<!-- Info / Header Modal -->
+<div class="modal-overlay" id="infoModal" onclick="closeInfoIfBg(event)">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Song Info</div>
+    <div class="modal-field"><label>Title</label><input id="f-title" placeholder="Song title" maxlength="60"></div>
+    <div class="modal-row">
+      <div class="modal-field"><label>Artist</label><input id="f-artist" placeholder="Artist / Writer" maxlength="40"></div>
+      <div class="modal-field"><label>Key</label><input id="f-key" placeholder="e.g. G" maxlength="8"></div>
+    </div>
+    <div class="modal-row">
+      <div class="modal-field"><label>Tempo</label><input id="f-tempo" placeholder="BPM" maxlength="8"></div>
+      <div class="modal-field"><label>Pages</label><input id="f-pages" type="number" min="1" max="10" value="1"></div>
+    </div>
+    <button class="modal-save" onclick="saveInfo()">Done</button>
+  </div>
+</div>
+
+<script>
+// ══════════ STATE ══════════
+const STORAGE_KEY = 'staffpad_v1';
+let songInfo = { title:'', artist:'', key:'', tempo:'', pages:1 };
+let currentPage = 1;
+let tool = 'pen';
+let penColor = '#1a1a2e';
+let penSize = 2;
+let strokes = {}; // { pageNum: [{color,size,points:[{x,y}]}] }
+let currentStroke = null;
+let isDrawing = false;
+let svgW = 0, svgH = 0;
+
+// Load saved state
+try {
+  const s = localStorage.getItem(STORAGE_KEY);
+  if (s) { const d = JSON.parse(s); songInfo = d.songInfo||songInfo; strokes = d.strokes||{}; currentPage = d.currentPage||1; }
+} catch(e) {}
+
+// ══════════ LAYOUT CONSTANTS ══════════
+const ML = 0.077, MR = 0.077, MT = 0.085, MB = 0.06;
+const MEASURES = 4, ROWS = 5;
+const CHORD_RATIO = 0.34, STAFF_RATIO = 0.26, GAP_RATIO = 0.016, TEXT_RATIO = 0.30;
+
+// ══════════ SVG SHEET ══════════
+function buildSheet() {
+  const wrap = document.getElementById('sheetWrap');
+  const vw = wrap.clientWidth;
+  const AR = 1.414; // A4-ish ratio (taller than letter for more space)
+  svgW = vw;
+  svgH = vw * AR;
+
+  const svg = document.getElementById('sheetSvg');
+  svg.setAttribute('viewBox', `0 0 ${svgW} ${svgH}`);
+  svg.setAttribute('width', svgW);
+  svg.setAttribute('height', svgH);
+
+  const ml = svgW * ML, mr = svgW * MR;
+  const mt = svgH * MT, mb = svgH * MB;
+  const uw = svgW - ml - mr;
+  const uh = svgH - mt - mb;
+  const mw = uw / MEASURES;
+  const rh = uh / ROWS;
+
+  let g = ``;
+
+  // ── Header ──
+  const hx = ml, hy = svgH * 0.028;
+  const fs = svgW * 0.028;
+  const fsS = svgW * 0.022;
+
+  function hfield(label, x, y, lineEnd) {
+    const lw = label.length * fs * 0.55;
+    return `<text x="${x}" y="${y}" font-family="Helvetica,Arial,sans-serif" font-size="${fs}" font-weight="bold" fill="#333">${label}</text>
+            <line x1="${x+lw+4}" y1="${y+2}" x2="${lineEnd}" y2="${y+2}" stroke="#888" stroke-width="0.8"/>`;
+  }
+
+  const hval = (id) => {
+    const map = {title:'f-title',artist:'f-artist',key:'f-key',tempo:'f-tempo'};
+    return songInfo[id] || '';
+  };
+
+  // Row 1: Title, Key, Tempo
+  g += hfield('Title:', hx, hy + fs, hx + uw * 0.56);
+  g += hfield('Key:', hx + uw*0.60, hy + fs, hx + uw*0.76);
+  g += hfield('Tempo:', hx + uw*0.80, hy + fs, hx + uw);
+
+  // Values
+  if (songInfo.title) g += `<text x="${hx + uw*0.11}" y="${hy+fs}" font-family="Helvetica,Arial,sans-serif" font-size="${fsS}" fill="#111">${songInfo.title}</text>`;
+  if (songInfo.key)   g += `<text x="${hx + uw*0.66}" y="${hy+fs}" font-family="Helvetica,Arial,sans-serif" font-size="${fsS}" fill="#111">${songInfo.key}</text>`;
+  if (songInfo.tempo) g += `<text x="${hx + uw*0.92}" y="${hy+fs}" font-family="Helvetica,Arial,sans-serif" font-size="${fsS}" fill="#111">${songInfo.tempo}</text>`;
+
+  // Row 2: Artist
+  g += hfield('Artist:', hx, hy + fs*2.2, hx + uw);
+  if (songInfo.artist) g += `<text x="${hx + uw*0.13}" y="${hy+fs*2.2}" font-family="Helvetica,Arial,sans-serif" font-size="${fsS}" fill="#111">${songInfo.artist}</text>`;
+
+  // Divider
+  const dy = hy + fs*2.8;
+  g += `<line x1="${ml}" y1="${dy}" x2="${ml+uw}" y2="${dy}" stroke="#222" stroke-width="1.5"/>`;
+
+  // ── Measure rows ──
+  const rowTop = dy + svgH*0.01;
+  for (let row=0; row<ROWS; row++) {
+    const top = rowTop + row*rh;
+    for (let m=0; m<MEASURES; m++) {
+      const mx = ml + m*mw;
+      const staffTop = top + rh*CHORD_RATIO;
+      const staffBot = staffTop + rh*STAFF_RATIO;
+      const textTop  = staffBot + rh*GAP_RATIO;
+      const textBot  = textTop + rh*TEXT_RATIO;
+      const lineGap  = rh*STAFF_RATIO / 4;
+
+      // Measure number
+      const num = row*MEASURES + m + 1;
+      const nfs = svgW * 0.018;
+      g += `<text x="${mx+mw-nfs*1.4}" y="${top+nfs*1.1}" font-family="Helvetica,Arial,sans-serif" font-size="${nfs}" fill="#ccc">${num}</text>`;
+
+      // 5-line staff
+      for (let sl=0; sl<5; sl++) {
+        const sy = staffTop + sl*lineGap;
+        g += `<line x1="${mx}" y1="${sy}" x2="${mx+mw}" y2="${sy}" stroke="#333" stroke-width="0.8"/>`;
+      }
+
+      // Bar line left
+      g += `<line x1="${mx}" y1="${staffTop}" x2="${mx}" y2="${staffBot}" stroke="#333" stroke-width="1.3"/>`;
+
+      // Bar line right (last measure)
+      if (m === MEASURES-1) {
+        if (row === ROWS-1) {
+          g += `<line x1="${mx+mw-3}" y1="${staffTop}" x2="${mx+mw-3}" y2="${staffBot}" stroke="#222" stroke-width="3"/>`;
+          g += `<line x1="${mx+mw-8}" y1="${staffTop}" x2="${mx+mw-8}" y2="${staffBot}" stroke="#333" stroke-width="0.9"/>`;
+        } else {
+          g += `<line x1="${mx+mw}" y1="${staffTop}" x2="${mx+mw}" y2="${staffBot}" stroke="#333" stroke-width="1.3"/>`;
+        }
+      }
+
+      // Single bottom lyric line
+      g += `<line x1="${mx+6}" y1="${textBot}" x2="${mx+mw-6}" y2="${textBot}" stroke="#ccc" stroke-width="0.5"/>`;
+    }
+
+    // Row separator
+    const rowBot = top + rh;
+    g += `<line x1="${ml}" y1="${rowBot}" x2="${ml+uw}" y2="${rowBot}" stroke="#e0e0e0" stroke-width="0.6"/>`;
+
+    // Zone labels (first measure only)
+    const lfs = svgW * 0.016;
+    const staffTop0 = rowTop + row*rh + rh*CHORD_RATIO;
+    g += `<text x="${ml+4}" y="${rowTop+row*rh + rh*CHORD_RATIO*0.45}" font-family="Helvetica,Arial,sans-serif" font-size="${lfs}" fill="#ccc">chords</text>`;
+    g += `<text x="${ml+4}" y="${staffTop0 + rh*STAFF_RATIO + rh*GAP_RATIO + rh*TEXT_RATIO*0.85}" font-family="Helvetica,Arial,sans-serif" font-size="${lfs}" fill="#ccc">lyrics / notes</text>`;
+  }
+
+  // Footer
+  const ffs = svgW * 0.018;
+  g += `<text x="${svgW/2}" y="${svgH - svgH*0.02}" font-family="Helvetica,Arial,sans-serif" font-size="${ffs}" fill="#ddd" text-anchor="middle">— StaffPad —</text>`;
+
+  svg.innerHTML = g;
+
+  // Resize canvas
+  const canvas = document.getElementById('drawCanvas');
+  canvas.width  = svgW;
+  canvas.height = svgH;
+  canvas.style.width  = svgW + 'px';
+  canvas.style.height = svgH + 'px';
+  document.getElementById('sheetWrap').style.height = svgH + 'px';
+
+  redrawStrokes();
+}
+
+// ══════════ DRAWING ══════════
+function getCanvas() { return document.getElementById('drawCanvas'); }
+function getCtx()    { return getCanvas().getContext('2d'); }
+
+function getPos(e, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width  / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const src = e.touches ? e.touches[0] : e;
+  return {
+    x: (src.clientX - rect.left) * scaleX,
+    y: (src.clientY - rect.top)  * scaleY
+  };
+}
+
+function startDraw(e) {
+  if (e.touches && e.touches.length > 1) return; // allow scroll with 2 fingers
+  e.preventDefault();
+  isDrawing = true;
+  const pos = getPos(e, getCanvas());
+  if (tool === 'pen') {
+    currentStroke = { color: penColor, size: penSize, points: [pos] };
+  } else {
+    currentStroke = { eraser: true, size: penSize * 5, points: [pos] };
+  }
+}
+
+function moveDraw(e) {
+  if (!isDrawing || !currentStroke) return;
+  if (e.touches && e.touches.length > 1) return;
+  e.preventDefault();
+  const pos = getPos(e, getCanvas());
+  currentStroke.points.push(pos);
+  drawLiveStroke(currentStroke);
+}
+
+function endDraw(e) {
+  if (!isDrawing || !currentStroke) return;
+  isDrawing = false;
+  if (currentStroke.points.length > 1) {
+    if (!strokes[currentPage]) strokes[currentPage] = [];
+    strokes[currentPage].push(currentStroke);
+    saveData();
+  }
+  currentStroke = null;
+}
+
+function drawLiveStroke(stroke) {
+  const ctx = getCtx();
+  const pts = stroke.points;
+  if (pts.length < 2) return;
+  const p1 = pts[pts.length-2], p2 = pts[pts.length-1];
+
+  ctx.globalCompositeOperation = stroke.eraser ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = stroke.eraser ? 'rgba(0,0,0,1)' : stroke.color;
+  ctx.lineWidth   = stroke.eraser ? stroke.size : stroke.size;
+  ctx.lineCap     = 'round';
+  ctx.lineJoin    = 'round';
+  ctx.beginPath();
+  ctx.moveTo(p1.x, p1.y);
+  ctx.lineTo(p2.x, p2.y);
+  ctx.stroke();
+}
+
+function redrawStrokes() {
+  const ctx = getCtx();
+  const canvas = getCanvas();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const pageStrokes = strokes[currentPage] || [];
+  pageStrokes.forEach(stroke => {
+    if (stroke.points.length < 2) return;
+    ctx.globalCompositeOperation = stroke.eraser ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = stroke.eraser ? 'rgba(0,0,0,1)' : stroke.color;
+    ctx.lineWidth   = stroke.eraser ? stroke.size : stroke.size;
+    ctx.lineCap     = 'round';
+    ctx.lineJoin    = 'round';
+    ctx.beginPath();
+    ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
+    for (let i=1; i<stroke.points.length; i++) {
+      ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+    }
+    ctx.stroke();
+  });
+}
+
+// ══════════ TOOL / COLOR ══════════
+function setTool(t) {
+  tool = t;
+  document.getElementById('btn-pen').classList.toggle('active', t==='pen');
+  document.getElementById('btn-eraser').classList.toggle('active', t==='eraser');
+}
+
+function setColor(el) {
+  penColor = el.dataset.color;
+  document.querySelectorAll('.tb-color').forEach(e => e.classList.remove('active'));
+  el.classList.add('active');
+  setTool('pen');
+}
+
+// ══════════ ACTIONS ══════════
+function undoStroke() {
+  if (!strokes[currentPage] || !strokes[currentPage].length) return;
+  strokes[currentPage].pop();
+  redrawStrokes();
+  saveData();
+}
+
+function clearPage() {
+  if (!confirm('Clear all drawings on this page?')) return;
+  strokes[currentPage] = [];
+  redrawStrokes();
+  saveData();
+}
+
+// ══════════ PAGES ══════════
+function updatePageInfo() {
+  document.getElementById('pageInfo').textContent = `Page ${currentPage} of ${songInfo.pages}`;
+}
+
+function prevPage() {
+  if (currentPage <= 1) return;
+  currentPage--;
+  buildSheet();
+  updatePageInfo();
+  document.getElementById('scrollOuter').scrollTop = 0;
+  saveData();
+}
+
+function nextPage() {
+  if (currentPage >= songInfo.pages) {
+    songInfo.pages++;
+    saveData();
+  }
+  currentPage++;
+  buildSheet();
+  updatePageInfo();
+  document.getElementById('scrollOuter').scrollTop = 0;
+  saveData();
+}
+
+// ══════════ INFO MODAL ══════════
+function openInfo() {
+  document.getElementById('f-title').value  = songInfo.title;
+  document.getElementById('f-artist').value = songInfo.artist;
+  document.getElementById('f-key').value    = songInfo.key;
+  document.getElementById('f-tempo').value  = songInfo.tempo;
+  document.getElementById('f-pages').value  = songInfo.pages;
+  document.getElementById('infoModal').classList.add('open');
+}
+
+function closeInfoIfBg(e) {
+  if (e.target === document.getElementById('infoModal'))
+    document.getElementById('infoModal').classList.remove('open');
+}
+
+function saveInfo() {
+  songInfo.title  = document.getElementById('f-title').value.trim();
+  songInfo.artist = document.getElementById('f-artist').value.trim();
+  songInfo.key    = document.getElementById('f-key').value.trim();
+  songInfo.tempo  = document.getElementById('f-tempo').value.trim();
+  songInfo.pages  = Math.max(1, parseInt(document.getElementById('f-pages').value)||1);
+  document.getElementById('infoModal').classList.remove('open');
+  buildSheet();
+  updatePageInfo();
+  saveData();
+}
+
+// ══════════ STORAGE ══════════
+function saveData() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ songInfo, strokes, currentPage })); }
+  catch(e) {}
+}
+
+// ══════════ EVENTS ══════════
+function initEvents() {
+  const canvas = document.getElementById('drawCanvas');
+  canvas.addEventListener('touchstart', startDraw, { passive: false });
+  canvas.addEventListener('touchmove',  moveDraw,  { passive: false });
+  canvas.addEventListener('touchend',   endDraw,   { passive: false });
+  canvas.addEventListener('mousedown',  startDraw);
+  canvas.addEventListener('mousemove',  moveDraw);
+  canvas.addEventListener('mouseup',    endDraw);
+  canvas.addEventListener('mouseleave', endDraw);
+
+  // Prevent scroll when drawing with one finger
+  document.getElementById('scrollOuter').addEventListener('touchmove', e => {
+    if (isDrawing) e.preventDefault();
+  }, { passive: false });
+}
+
+// ══════════ INIT ══════════
+window.addEventListener('load', () => {
+  buildSheet();
+  updatePageInfo();
+  initEvents();
+  if (!songInfo.title) openInfo();
+});
+
+window.addEventListener('resize', () => {
+  buildSheet();
+});
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}</script>
+</body>
+</html>
