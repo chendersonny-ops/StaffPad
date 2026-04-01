@@ -215,6 +215,30 @@ input[type=range] {
   touch-action: manipulation;
 }
 .modal-save:active { opacity: 0.85; }
+
+/* Save option buttons */
+.save-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: #f8f8f8;
+  border: 1px solid #e8e8e8;
+  border-radius: 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s;
+  text-align: left;
+  font-family: inherit;
+}
+.save-option:active { background: #efefef; }
+.save-option-icon { font-size: 28px; flex-shrink: 0; }
+.save-option-text { flex: 1; }
+.save-option-title { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+.save-option-sub { font-size: 12px; color: #888; }
+.save-status { font-size: 13px; color: #16a34a; text-align: center; padding: 8px; display: none; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -250,6 +274,7 @@ input[type=range] {
   <!-- Actions -->
   <button class="tb-btn" onclick="undoStroke()">↩ Undo</button>
   <button class="tb-btn danger" onclick="clearPage()">🗑 Clear</button>
+  <button class="tb-btn" onclick="openSaveModal()">💾 Save</button>
   <button class="tb-btn" onclick="openInfo()">⚙️ Info</button>
 </div>
 
@@ -263,6 +288,42 @@ input[type=range] {
     <button class="page-btn" onclick="prevPage()">← Prev</button>
     <span class="page-info" id="pageInfo">Page 1 of 1</span>
     <button class="page-btn" onclick="nextPage()">Next →</button>
+  </div>
+</div>
+
+<!-- Save Modal -->
+<div class="modal-overlay" id="saveModal" onclick="closeSaveIfBg(event)">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">Save / Export</div>
+
+    <button class="save-option" onclick="saveAsImage()">
+      <span class="save-option-icon">🖼️</span>
+      <div class="save-option-text">
+        <div class="save-option-title">Save as Image (PNG)</div>
+        <div class="save-option-sub">Downloads current page as a PNG — save to Photos on iPhone</div>
+      </div>
+    </button>
+
+    <button class="save-option" onclick="saveAllPages()">
+      <span class="save-option-icon">📄</span>
+      <div class="save-option-text">
+        <div class="save-option-title">Save All Pages</div>
+        <div class="save-option-sub">Downloads each page as a separate PNG file</div>
+      </div>
+    </button>
+
+    <button class="save-option" onclick="saveToLocal()">
+      <span class="save-option-icon">☁️</span>
+      <div class="save-option-text">
+        <div class="save-option-title">Save to Device</div>
+        <div class="save-option-sub">Auto-saved to this browser — stays here when you reopen the app</div>
+      </div>
+    </button>
+
+    <div class="save-status" id="saveStatus">✅ Saved to device!</div>
+
+    <button class="modal-save" onclick="closeSaveModal()" style="background:#333;margin-top:8px;">Done</button>
   </div>
 </div>
 
@@ -570,6 +631,113 @@ function nextPage() {
   updatePageInfo();
   document.getElementById('scrollOuter').scrollTop = 0;
   saveData();
+}
+
+// ══════════ SAVE / EXPORT ══════════
+function openSaveModal() {
+  document.getElementById('saveStatus').style.display = 'none';
+  document.getElementById('saveModal').classList.add('open');
+}
+
+function closeSaveModal() {
+  document.getElementById('saveModal').classList.remove('open');
+}
+
+function closeSaveIfBg(e) {
+  if (e.target === document.getElementById('saveModal')) closeSaveModal();
+}
+
+function saveAsImage() {
+  // Composite: draw SVG onto canvas, then draw strokes on top
+  const svg = document.getElementById('sheetSvg');
+  const drawCanvas = document.getElementById('drawCanvas');
+  const w = svgW, h = svgH;
+
+  // Serialize SVG to image
+  const svgData = new XMLSerializer().serializeToString(svg);
+  const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
+  const svgUrl = URL.createObjectURL(svgBlob);
+  const svgImg = new Image();
+
+  svgImg.onload = () => {
+    // Create composite canvas
+    const comp = document.createElement('canvas');
+    comp.width = w; comp.height = h;
+    const ctx = comp.getContext('2d');
+
+    // White background
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw SVG (sheet layout)
+    ctx.drawImage(svgImg, 0, 0, w, h);
+
+    // Draw strokes on top
+    ctx.drawImage(drawCanvas, 0, 0);
+
+    URL.revokeObjectURL(svgUrl);
+
+    // Download
+    const title = songInfo.title ? songInfo.title.replace(/\s+/g,'_') : 'staffpad';
+    comp.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${title}_page${currentPage}.png`;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    }, 'image/png');
+  };
+
+  svgImg.src = svgUrl;
+}
+
+async function saveAllPages() {
+  const totalPages = songInfo.pages;
+  const origPage = currentPage;
+
+  for (let p = 1; p <= totalPages; p++) {
+    currentPage = p;
+    buildSheet();
+    await new Promise(r => setTimeout(r, 300)); // wait for render
+
+    await new Promise(resolve => {
+      const svg = document.getElementById('sheetSvg');
+      const drawCanvas = document.getElementById('drawCanvas');
+      const svgData = new XMLSerializer().serializeToString(svg);
+      const svgUrl = URL.createObjectURL(new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' }));
+      const svgImg = new Image();
+      svgImg.onload = () => {
+        const comp = document.createElement('canvas');
+        comp.width = svgW; comp.height = svgH;
+        const ctx = comp.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, svgW, svgH);
+        ctx.drawImage(svgImg, 0, 0, svgW, svgH);
+        ctx.drawImage(drawCanvas, 0, 0);
+        URL.revokeObjectURL(svgUrl);
+        const title = songInfo.title ? songInfo.title.replace(/\s+/g,'_') : 'staffpad';
+        comp.toBlob(blob => {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `${title}_page${p}.png`;
+          document.body.appendChild(a); a.click(); document.body.removeChild(a);
+          setTimeout(resolve, 400);
+        }, 'image/png');
+      };
+      svgImg.src = svgUrl;
+    });
+  }
+
+  // Restore original page
+  currentPage = origPage;
+  buildSheet();
+  updatePageInfo();
+}
+
+function saveToLocal() {
+  saveData();
+  const status = document.getElementById('saveStatus');
+  status.style.display = 'block';
+  setTimeout(() => { status.style.display = 'none'; }, 2000);
 }
 
 // ══════════ INFO MODAL ══════════
